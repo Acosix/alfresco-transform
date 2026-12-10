@@ -60,35 +60,41 @@
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
-        <maven.compiler.source>1.11</maven.compiler.source>
-        <maven.compiler.target>1.11</maven.compiler.target>
+        <java.version>21</java.version>
+        <java.version.exec>${java.version}</java.version.exec>
+        <java.version.target>${java.version}</java.version.target>
+        <toolchain.jdk.version>${java.version.exec}</toolchain.jdk.version>
+        <maven.compiler.release>${java.version.target}</maven.compiler.release>
+        <maven.compiler.source>${java.version.target}</maven.compiler.source>
+        <maven.compiler.target>${java.version.target}</maven.compiler.target>
+        <maven.forbiddenapis.targetVersion>${java.version.target}</maven.forbiddenapis.targetVersion>
 
-        <maven.compiler.release>11</maven.compiler.release>
-        <maven.forbiddenapis.targetVersion>11</maven.forbiddenapis.targetVersion>
+        <maven.versions.version>2.22.0</maven.versions.version>
+        <maven.enforcer.version>3.6.3</maven.enforcer.version>
+        <maven.clean.version>3.5.0</maven.clean.version>
+        <maven.resources.version>3.5.0</maven.resources.version>
+        <maven.dependency.version>3.11.0</maven.dependency.version>
+        <maven.compiler.version>3.16.0</maven.compiler.version>
+        <maven.source.version>3.4.0</maven.source.version>
+        <maven.javadoc.version>3.12.0</maven.javadoc.version>
+        <maven.jar.version>3.5.1</maven.jar.version>
+        <maven.toolchain.version>3.3.0</maven.toolchain.version>
+        <maven.forbiddenapis.version>3.11</maven.forbiddenapis.version>
+        <maven.surefire.version>3.6.0</maven.surefire.version>
+        <maven.failsafe.version>3.6.0</maven.failsafe.version>
+        <maven.install.version>3.2.0</maven.install.version>
+        <maven.deploy.version>3.2.0</maven.deploy.version>
+        <maven.shade.version>3.6.2</maven.shade.version>
+        <maven.build-helper.version>3.6.2</maven.build-helper.version>
+        <maven.exec.version>3.6.4</maven.exec.version>
 
-        <maven.versions.version>2.8.1</maven.versions.version>
-        <maven.enforcer.version>1.4.1</maven.enforcer.version>
-        <maven.clean.version>3.1.0</maven.clean.version>
-        <maven.resources.version>3.1.0</maven.resources.version>
-        <maven.dependency.version>3.1.2</maven.dependency.version>
-        <maven.compiler.version>3.8.1</maven.compiler.version>
-        <maven.source.version>3.2.1</maven.source.version>
-        <maven.javadoc.version>3.2.0</maven.javadoc.version>
-        <maven.jar.version>3.2.0</maven.jar.version>
-        <maven.toolchain.version>3.0.0</maven.toolchain.version>
-        <maven.forbiddenapis.version>3.1</maven.forbiddenapis.version>
-        <maven.surefire.version>2.22.2</maven.surefire.version>
-        <maven.failsafe.version>2.22.2</maven.failsafe.version>
-        <maven.install.version>2.5.2</maven.install.version>
-        <maven.deploy.version>2.8.2</maven.deploy.version>
-        <maven.shade.version>3.0.0</maven.shade.version>
-        <maven.build-helper.version>3.0.0</maven.build-helper.version>
+        <maven.sonatype.central.version>0.11.0</maven.sonatype.central.version>
 
-        <maven.oss.staging.version>1.6.8</maven.oss.staging.version>
+        <!-- for legacy / compatiblity reasons, we still include JUnit4 delcaration-->
+        <junit.version>4.13.2</junit.version>
+        <juniper.version>6.1.3</juniper.version>
 
-        <fabric8io.docker.version>0.34.1</fabric8io.docker.version>
-
-        <junit.version>4.12</junit.version>
+        <docker.image.baseImage>acosix/baseimage-openjdk-java21:20261203</docker.image.baseImage>
 
         <docker.image.organisation>acosix</docker.image.organisation>
         <docker.image.name>${project.artifactId}</docker.image.name>
@@ -101,8 +107,8 @@
 
     <repositories>
         <repository>
-            <id>ossrh</id>
-            <url>https://oss.sonatype.org/content/repositories/snapshots</url>
+            <id>central-snapshots</id>
+            <url>https://central.sonatype.com/repository/maven-snapshots/</url>
             <snapshots>
                 <enabled>true</enabled>
             </snapshots>
@@ -110,36 +116,18 @@
 
         <repository>
             <id>alfresco-public</id>
-            <url>https://artifacts.alfresco.com/nexus/content/groups/public</url>
-        </repository>
-
-        <repository>
-            <id>alfresco-public-snapshots</id>
-            <url>https://artifacts.alfresco.com/nexus/content/groups/public-snapshots</url>
-            <snapshots>
-                <enabled>true</enabled>
-            </snapshots>
+            <url>https://artifacts.hyland.dev/public/alfresco-public/maven/</url>
         </repository>
     </repositories>
 
-    <pluginRepositories>
-        <pluginRepository>
-            <id>ossrh</id>
-            <url>https://oss.sonatype.org/content/repositories/snapshots</url>
-            <snapshots>
-                <enabled>true</enabled>
-            </snapshots>
-        </pluginRepository>
-    </pluginRepositories>
-
     <distributionManagement>
         <repository>
-            <id>ossrh</id>
-            <url>https://oss.sonatype.org/service/local/staging/deploy/maven2/</url>
+            <id>central</id>
+            <url>https://ossrh-staging-api.central.sonatype.com/service/local/staging/deploy/maven2/</url>
         </repository>
         <snapshotRepository>
-            <id>ossrh</id>
-            <url>https://oss.sonatype.org/content/repositories/snapshots</url>
+            <id>central</id>
+            <url>https://central.sonatype.com/repository/maven-snapshots/</url>
         </snapshotRepository>
     </distributionManagement>
 
@@ -149,6 +137,20 @@
                 <groupId>junit</groupId>
                 <artifactId>junit</artifactId>
                 <version>${junit.version}</version>
+                <scope>test</scope>
+            </dependency>
+
+            <dependency>
+                <groupId>org.junit.jupiter</groupId>
+                <artifactId>junit-jupiter-engine</artifactId>
+                <version>${juniper.version}</version>
+                <scope>test</scope>
+            </dependency>
+
+            <dependency>
+                <groupId>org.junit.vintage</groupId>
+                <artifactId>junit-vintage-engine</artifactId>
+                <version>${juniper.version}</version>
                 <scope>test</scope>
             </dependency>
         </dependencies>
@@ -168,6 +170,7 @@
                 </plugin>
 
                 <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-enforcer-plugin</artifactId>
                     <version>${maven.enforcer.version}</version>
                     <executions>
@@ -179,7 +182,7 @@
                             <configuration>
                                 <rules>
                                     <requireMavenVersion>
-                                        <version>[3.5,)</version>
+                                        <version>[3.9,)</version>
                                     </requireMavenVersion>
                                 </rules>
                             </configuration>
@@ -205,6 +208,10 @@
                 <plugin>
                     <artifactId>maven-compiler-plugin</artifactId>
                     <version>${maven.compiler.version}</version>
+                    <configuration>
+                        <parameters>true</parameters>
+                        <debuglevel>lines,vars,source</debuglevel>
+                    </configuration>
                 </plugin>
 
                 <plugin>
@@ -216,6 +223,12 @@
                             <goals>
                                 <goal>jar-no-fork</goal>
                             </goals>
+                            <configuration>
+                                <!-- strangely the default without the includes also contains JS/CSS files -->
+                                <includes>
+                                    <include>**/*.java</include>
+                                </includes>
+                            </configuration>
                         </execution>
                     </executions>
                 </plugin>
@@ -272,7 +285,7 @@
                     <configuration>
                         <toolchains>
                             <jdk>
-                                <version>${maven.compiler.target}</version>
+                                <version>${toolchain.jdk.version}</version>
                             </jdk>
                         </toolchains>
                     </configuration>
@@ -306,18 +319,6 @@
                 </plugin>
 
                 <plugin>
-                    <groupId>org.sonatype.plugins</groupId>
-                    <artifactId>nexus-staging-maven-plugin</artifactId>
-                    <version>${maven.oss.staging.version}</version>
-                    <extensions>true</extensions>
-                    <configuration>
-                        <serverId>ossrh</serverId>
-                        <nexusUrl>https://oss.sonatype.org/</nexusUrl>
-                        <autoReleaseAfterClose>true</autoReleaseAfterClose>
-                    </configuration>
-                </plugin>
-
-                <plugin>
                     <artifactId>maven-surefire-plugin</artifactId>
                     <version>${maven.surefire.version}</version>
                 </plugin>
@@ -325,11 +326,38 @@
                 <plugin>
                     <artifactId>maven-failsafe-plugin</artifactId>
                     <version>${maven.failsafe.version}</version>
+                    <executions>
+                        <execution>
+                            <goals>
+                                <goal>integration-test</goal>
+                                <goal>verify</goal>
+                            </goals>
+                        </execution>
+                    </executions>
                 </plugin>
 
                 <plugin>
                     <artifactId>maven-install-plugin</artifactId>
                     <version>${maven.install.version}</version>
+                </plugin>
+
+                <plugin>
+                    <artifactId>maven-gpg-plugin</artifactId>
+                    <version>${maven.gpg.version}</version>
+                    <configuration>
+                        <useAgent>false</useAgent>
+                        <keyname>${gpg.keyname}</keyname>
+                        <passphraseServerId>${gpg.keyname}</passphraseServerId>
+                    </configuration>
+                    <executions>
+                        <execution>
+                            <id>sign-artifacts</id>
+                            <phase>verify</phase>
+                            <goals>
+                                <goal>sign</goal>
+                            </goals>
+                        </execution>
+                    </executions>
                 </plugin>
 
                 <plugin>
@@ -346,132 +374,27 @@
                     <groupId>org.codehaus.mojo</groupId>
                     <artifactId>build-helper-maven-plugin</artifactId>
                     <version>${maven.build-helper.version}</version>
-                    <executions>
-                        <execution>
-                            <id>parse-project-version</id>
-                            <phase>validate</phase>
-                            <goals>
-                                <goal>parse-version</goal>
-                            </goals>
-                            <configuration>
-                                <propertyPrefix>project.version</propertyPrefix>
-                            </configuration>
-                        </execution>
-                        <execution>
-                            <id>generate-docker-release-date</id>
-                            <phase>validate</phase>
-                            <goals>
-                                <goal>timestamp-property</goal>
-                            </goals>
-                            <configuration>
-                                <name>docker.labels.release-date</name>
-                                <pattern>yyyy-MM-dd</pattern>
-                                <timeZone>UTC</timeZone>
-                                <locale>en</locale>
-                            </configuration>
-                        </execution>
-                        <execution>
-                            <id>parse-image-from-version</id>
-                            <phase>validate</phase>
-                            <goals>
-                                <goal>parse-version</goal>
-                            </goals>
-                            <configuration>
-                                <propertyPrefix>docker.from.version</propertyPrefix>
-                            </configuration>
-                        </execution>
-                    </executions>
                 </plugin>
 
                 <plugin>
-                    <groupId>io.fabric8</groupId>
-                    <artifactId>docker-maven-plugin</artifactId>
-                    <version>${fabric8io.docker.version}</version>
-                    <executions>
-                        <execution>
-                            <id>build-image</id>
-                            <phase>package</phase>
-                            <goals>
-                                <goal>build</goal>
-                            </goals>
-                        </execution>
-                        <execution>
-                            <id>push-image</id>
-                            <phase>deploy</phase>
-                            <goals>
-                                <goal>push</goal>
-                            </goals>
-                        </execution>
-                    </executions>
+                    <groupId>org.codehaus.mojo</groupId>
+                    <artifactId>exec-maven-plugin</artifactId>
+                    <version>${maven.exec.version}</version>
+                    <extensions>true</extensions>
+                </plugin>
+
+                <plugin>
+                    <groupId>org.sonatype.central</groupId>
+                    <artifactId>central-publishing-maven-plugin</artifactId>
+                    <version>${maven.sonatype.central.version}</version>
+                    <extensions>true</extensions>
                     <configuration>
-                        <sourceDirectory>src/main/docker</sourceDirectory>
-                        <images>
-                            <image>
-                                <name>${docker.image.id}</name>
-                                <build>
-                                    <contextDir>${project.build.directory}/ImageBuild</contextDir>
-                                    <dockerFile>${project.build.directory}/ImageBuild/Dockerfile-openjdk</dockerFile>
-                                    <assembly>
-                                        <inline>
-                                            <files>
-                                                <file>
-                                                    <source>${project.build.directory}/${project.build.finalName}-shaded.jar</source>
-                                                </file>
-                                            </files>
-                                        </inline>
-                                    </assembly>
-                                    <tags>
-                                        <tag>latest</tag>
-                                        <tag>${project.version}</tag>
-                                    </tags>
-                                </build>
-                            </image>
-                            <image>
-                                <name>${docker.image.id}-graalvm</name>
-                                <build>
-                                    <contextDir>${project.build.directory}/ImageBuild</contextDir>
-                                    <dockerFile>${project.build.directory}/ImageBuild/Dockerfile-graalvm</dockerFile>
-                                    <assembly>
-                                        <inline>
-                                            <files>
-                                                <file>
-                                                    <source>${project.build.directory}/${project.build.finalName}-shaded.jar</source>
-                                                </file>
-                                            </files>
-                                        </inline>
-                                    </assembly>
-                                    <tags>
-                                        <tag>latest</tag>
-                                        <tag>${project.version}</tag>
-                                    </tags>
-                                </build>
-                            </image>
-                            <image>
-                                <name>${docker.image.id}-native</name>
-                                <build>
-                                    <contextDir>${project.build.directory}</contextDir>
-                                    <dockerFile>${project.build.directory}/ImageBuild/Dockerfile-native</dockerFile>
-                                    <assembly>
-                                        <inline>
-                                            <files>
-                                                <file>
-                                                    <source>${project.build.directory}/${project.build.finalName}-shaded.jar</source>
-                                                </file>
-                                            </files>
-                                        </inline>
-                                    </assembly>
-                                    <tags>
-                                        <tag>latest</tag>
-                                        <tag>${project.version}</tag>
-                                    </tags>
-                                    <skip>true</skip>
-                                    <skipPush>true</skipPush>
-                                </build>
-                            </image>
-                        </images>
+                        <deploymentName>central.sonatype.com</deploymentName>
+                        <autoPublish>true</autoPublish>
+                        <waitUntil>published</waitUntil>
                     </configuration>
                 </plugin>
-                
+
                 <!--This plugin's configuration is used to store Eclipse m2e settings only. It has no influence on the Maven build itself. -->
                 <plugin>
                     <groupId>org.eclipse.m2e</groupId>
@@ -505,6 +428,11 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-enforcer-plugin</artifactId>
+            </plugin>
+
+            <plugin>
+                <groupId>org.sonatype.central</groupId>
+                <artifactId>central-publishing-maven-plugin</artifactId>
             </plugin>
         </plugins>
     </build>
@@ -548,28 +476,473 @@
         </profile>
 
         <profile>
+            <id>docker-build</id>
+
+            <activation>
+                <file>
+                    <exists>src/main/docker/Dockerfile</exists>
+                </file>
+            </activation>
+
+            <build>
+                <pluginManagement>
+                    <plugins>
+
+                        <plugin>
+                            <artifactId>maven-resources-plugin</artifactId>
+                            <executions>
+                                <execution>
+                                    <id>prepare-docker</id>
+                                    <phase>generate-resources</phase>
+                                    <goals>
+                                        <goal>copy-resources</goal>
+                                    </goals>
+                                    <configuration>
+                                        <outputDirectory>${project.build.directory}/docker</outputDirectory>
+                                        <resources>
+                                            <resource>
+                                                <directory>src/main/docker</directory>
+                                                <filtering>true</filtering>
+                                            </resource>
+                                        </resources>
+                                    </configuration>
+                                </execution>
+                                <execution>
+                                    <id>copy-built-jar</id>
+                                    <phase>package</phase>
+                                    <goals>
+                                        <goal>copy-resources</goal>
+                                    </goals>
+                                    <configuration>
+                                        <outputDirectory>${project.build.directory}/docker</outputDirectory>
+                                        <resources>
+                                            <resource>
+                                                <directory>${project.build.directory}</directory>
+                                                <filtering>false</filtering>
+                                                <includes>
+                                                    <include>${project.build.finalName}-shaded.jar</include>
+                                                </includes>
+                                            </resource>
+                                        </resources>
+                                    </configuration>
+                                </execution>
+                            </executions>
+                        </plugin>
+
+                        <plugin>
+                            <groupId>org.codehaus.mojo</groupId>
+                            <artifactId>build-helper-maven-plugin</artifactId>
+                            <executions>
+                                <execution>
+                                    <id>parse-project-version</id>
+                                    <phase>validate</phase>
+                                    <goals>
+                                        <goal>parse-version</goal>
+                                    </goals>
+                                    <configuration>
+                                        <propertyPrefix>project.version</propertyPrefix>
+                                    </configuration>
+                                </execution>
+                                <execution>
+                                    <id>generate-docker-release-date</id>
+                                    <phase>validate</phase>
+                                    <goals>
+                                        <goal>timestamp-property</goal>
+                                    </goals>
+                                    <configuration>
+                                        <name>docker.labels.release-date</name>
+                                        <pattern>yyyy-MM-dd</pattern>
+                                        <timeZone>UTC</timeZone>
+                                        <locale>en</locale>
+                                    </configuration>
+                                </execution>
+                                <execution>
+                                    <id>parse-image-from-version</id>
+                                    <phase>validate</phase>
+                                    <goals>
+                                        <goal>parse-version</goal>
+                                    </goals>
+                                    <configuration>
+                                        <propertyPrefix>docker.from.version</propertyPrefix>
+                                    </configuration>
+                                </execution>
+                            </executions>
+                        </plugin>
+
+                        <plugin>
+                            <groupId>org.codehaus.mojo</groupId>
+                            <artifactId>exec-maven-plugin</artifactId>
+                            <executions>
+                                <execution>
+                                    <id>build-docker-latest</id>
+                                    <phase>package</phase>
+                                    <goals>
+                                        <goal>exec</goal>
+                                    </goals>
+                                    <configuration>
+                                        <executable>docker</executable>
+                                        <arguments>
+                                            <argument>build</argument>
+                                            <argument>${project.build.directory}/docker</argument>
+                                            <argument>--no-cache</argument>
+                                            <argument>-t</argument>
+                                            <argument>${docker.image.id}:latest</argument>
+                                        </arguments>
+                                    </configuration>
+                                </execution>
+                                <execution>
+                                    <id>build-docker-tag</id>
+                                    <phase>package</phase>
+                                    <goals>
+                                        <goal>exec</goal>
+                                    </goals>
+                                    <configuration>
+                                        <executable>docker</executable>
+                                        <arguments>
+                                            <argument>build</argument>
+                                            <argument>${project.build.directory}/docker</argument>
+                                            <argument>--no-cache</argument>
+                                            <argument>-t</argument>
+                                            <argument>${docker.image.id}:${project.version}</argument>
+                                        </arguments>
+                                    </configuration>
+                                </execution>
+                            </executions>
+                        </plugin>
+
+                    </plugins>
+                </pluginManagement>
+
+                <plugins>
+
+                    <plugin>
+                        <artifactId>maven-jar-plugin</artifactId>
+                    </plugin>
+        
+                    <plugin>
+                        <artifactId>maven-shade-plugin</artifactId>
+                    </plugin>
+
+                    <plugin>
+                        <artifactId>maven-resources-plugin</artifactId>
+                    </plugin>
+
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>build-helper-maven-plugin</artifactId>
+                    </plugin>
+
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>exec-maven-plugin</artifactId>
+                    </plugin>
+
+                </plugins>
+            </build>
+        </profile>
+
+        <profile>
             <id>release</id>
             <build>
                 <plugins>
                     <plugin>
                         <artifactId>maven-gpg-plugin</artifactId>
-                        <version>1.6</version>
-                        <configuration>
-                            <useAgent>false</useAgent>
-                            <keyname>${gpg.keyname}</keyname>
-                            <passphraseServerId>${gpg.keyname}</passphraseServerId>
-                        </configuration>
-                        <executions>
-                            <execution>
-                                <id>sign-artifacts</id>
-                                <phase>verify</phase>
-                                <goals>
-                                    <goal>sign</goal>
-                                </goals>
-                            </execution>
-                        </executions>
                     </plugin>
                 </plugins>
+            </build>
+        </profile>
+
+        <profile>
+            <id>skip-integration-tests-explicit</id>
+
+            <activation>
+                <property>
+                    <name>docker.tests.enabled</name>
+                    <value>false</value>
+                </property>
+            </activation>
+
+            <properties>
+                <skipITs>true</skipITs>
+            </properties>
+        </profile>
+
+        <profile>
+            <id>docker-integration-tests-general</id>
+
+            <properties>
+                <docker.tests.host.name>localhost</docker.tests.host.name>
+                <docker.tests.host.address>127.0.0.1</docker.tests.host.address>
+            </properties>
+
+            <activation>
+                <property>
+                    <name>docker.tests.enabled</name>
+                    <value>!false</value>
+                </property>
+                <file>
+                    <exists>src/test/docker/docker-compose.yaml</exists>
+                </file>
+            </activation>
+
+            <build>
+
+                <pluginManagement>
+                    <plugins>
+
+                        <plugin>
+                            <artifactId>maven-resources-plugin</artifactId>
+                            <executions>
+                                <execution>
+                                    <id>prepareDockerIT</id>
+                                    <phase>generate-test-resources</phase>
+                                    <goals>
+                                        <goal>copy-resources</goal>
+                                    </goals>
+                                    <configuration>
+                                        <outputDirectory>${project.build.directory}/docker</outputDirectory>
+                                        <resources>
+                                            <resource>
+                                                <directory>src/test/docker</directory>
+                                                <filtering>true</filtering>
+                                                <excludes>
+                                                    <exclude>**/*.keystore</exclude>
+                                                    <exclude>**/*.jks</exclude>
+                                                    <exclude>**/*.jceks</exclude>
+                                                    <exclude>**/*.p12</exclude>
+
+                                                    <exclude>**/*.jar</exclude>
+                                                    <exclude>**/*.ear</exclude>
+                                                    <exclude>**/*.war</exclude>
+                                                    <exclude>**/*.zip</exclude>
+
+                                                    <exclude>**/*.png</exclude>
+                                                    <exclude>**/*.bmp</exclude>
+                                                </excludes>
+                                            </resource>
+                                            <resource>
+                                                <directory>src/test/docker</directory>
+                                                <filtering>false</filtering>
+                                                <includes>
+                                                    <include>**/*.keystore</include>
+                                                    <include>**/*.jks</include>
+                                                    <include>**/*.jceks</include>
+                                                    <include>**/*.p12</include>
+
+                                                    <include>**/*.jar</include>
+                                                    <include>**/*.ear</include>
+                                                    <include>**/*.war</include>
+                                                    <include>**/*.zip</include>
+
+                                                    <include>**/*.png</include>
+                                                    <include>**/*.bmp</include>
+                                                </includes>
+                                            </resource>
+                                        </resources>
+                                    </configuration>
+                                </execution>
+                            </executions>
+                        </plugin>
+
+                        <plugin>
+                            <groupId>org.codehaus.mojo</groupId>
+                            <artifactId>exec-maven-plugin</artifactId>
+                            <executions>
+                                <execution>
+                                    <id>buildDockerBeforeIT</id>
+                                    <phase>pre-integration-test</phase>
+                                    <goals>
+                                        <goal>exec</goal>
+                                    </goals>
+                                    <configuration>
+                                        <executable>docker</executable>
+                                        <arguments>
+                                            <argument>compose</argument>
+                                            <argument>-f</argument>
+                                            <argument>${project.build.directory}/docker/docker-compose.yaml</argument>
+                                            <argument>build</argument>
+                                        </arguments>
+                                    </configuration>
+                                </execution>
+                                <execution>
+                                    <id>startDockerBeforeIT</id>
+                                    <phase>pre-integration-test</phase>
+                                    <goals>
+                                        <goal>exec</goal>
+                                    </goals>
+                                    <configuration>
+                                        <executable>docker</executable>
+                                        <arguments>
+                                            <argument>compose</argument>
+                                            <argument>-f</argument>
+                                            <argument>${project.build.directory}/docker/docker-compose.yaml</argument>
+                                            <argument>up</argument>
+                                            <argument>-d</argument>
+                                            <argument>--wait</argument>
+                                        </arguments>
+                                    </configuration>
+                                </execution>
+                                <execution>
+                                    <id>stopDockerAfterIT</id>
+                                    <phase>post-integration-test</phase>
+                                    <goals>
+                                        <goal>exec</goal>
+                                    </goals>
+                                    <configuration>
+                                        <skip>${docker.tests.down.skip}</skip>
+                                        <executable>docker</executable>
+                                        <arguments>
+                                            <argument>compose</argument>
+                                            <argument>-f</argument>
+                                            <argument>${project.build.directory}/docker/docker-compose.yaml</argument>
+                                            <argument>down</argument>
+                                        </arguments>
+                                    </configuration>
+                                </execution>
+                            </executions>
+                        </plugin>
+
+                        <plugin>
+                            <artifactId>maven-failsafe-plugin</artifactId>
+                            <configuration>
+                                <systemPropertyVariables>
+                                    <dockerRuntimeHostName>${docker.tests.host.name}</dockerRuntimeHostName>
+                                    <dockerRuntimeHostAddress>${docker.tests.host.address}</dockerRuntimeHostAddress>
+                                </systemPropertyVariables>
+                            </configuration>
+                        </plugin>
+
+                    </plugins>
+                </pluginManagement>
+
+                <plugins>
+
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>exec-maven-plugin</artifactId>
+                    </plugin>
+
+                </plugins>
+
+            </build>
+        </profile>
+
+        <profile>
+            <id>docker-integration-tests-clean-if-compose-present</id>
+
+            <activation>
+                <property>
+                    <name>docker.tests.enabled</name>
+                    <value>!false</value>
+                </property>
+                <file>
+                    <exists>target/docker/docker-compose.yaml</exists>
+                </file>
+            </activation>
+
+            <build>
+
+                <pluginManagement>
+                    <plugins>
+
+                        <plugin>
+                            <groupId>org.codehaus.mojo</groupId>
+                            <artifactId>exec-maven-plugin</artifactId>
+                            <executions>
+                                <execution>
+                                    <id>cleanDockerIT</id>
+                                    <phase>pre-clean</phase>
+                                    <goals>
+                                        <goal>exec</goal>
+                                    </goals>
+                                    <configuration>
+                                        <executable>docker</executable>
+                                        <arguments>
+                                            <argument>compose</argument>
+                                            <argument>-f</argument>
+                                            <argument>${project.build.directory}/docker/docker-compose.yaml</argument>
+                                            <argument>down</argument>
+                                        </arguments>
+                                    </configuration>
+                                </execution>
+                            </executions>
+                        </plugin>
+
+                    </plugins>
+                </pluginManagement>
+
+            </build>
+        </profile>
+
+        <profile>
+            <id>docker-integration-tests-purge-if-compose-present</id>
+
+            <activation>
+                <!-- cannot check property test.docker.enable here - each type of activation condition can be used only once -->
+                <!-- but if target/docker/docker-compose.yaml exists, it must have been set/used before -->
+                <property>
+                    <name>purge</name>
+                    <value>true</value>
+                </property>
+                <file>
+                    <exists>target/docker/docker-compose.yaml</exists>
+                </file>
+            </activation>
+
+            <build>
+
+                <pluginManagement>
+                    <plugins>
+
+                        <plugin>
+                            <groupId>org.codehaus.mojo</groupId>
+                            <artifactId>exec-maven-plugin</artifactId>
+                            <executions>
+                                <execution>
+                                    <id>cleanDockerIT</id>
+                                    <phase>pre-clean</phase>
+                                    <goals>
+                                        <goal>exec</goal>
+                                    </goals>
+                                    <configuration>
+                                        <executable>docker</executable>
+                                        <arguments>
+                                            <argument>compose</argument>
+                                            <argument>-f</argument>
+                                            <argument>${project.build.directory}/docker/docker-compose.yaml</argument>
+                                            <argument>down</argument>
+                                            <argument>-v</argument>
+                                            <argument>--rmi</argument>
+                                            <argument>local</argument>
+                                        </arguments>
+                                    </configuration>
+                                </execution>
+                                <execution>
+                                    <id>stopDockerAfterIT</id>
+                                    <phase>post-integration-test</phase>
+                                    <goals>
+                                        <goal>exec</goal>
+                                    </goals>
+                                    <configuration>
+                                        <skip>${docker.tests.down.skip}</skip>
+                                        <executable>docker</executable>
+                                        <arguments>
+                                            <argument>compose</argument>
+                                            <argument>-f</argument>
+                                            <argument>${project.build.directory}/docker/docker-compose.yaml</argument>
+                                            <argument>down</argument>
+                                            <argument>-v</argument>
+                                            <argument>--rmi</argument>
+                                            <argument>local</argument>
+                                        </arguments>
+                                    </configuration>
+                                </execution>
+                            </executions>
+                        </plugin>
+
+                    </plugins>
+                </pluginManagement>
+
             </build>
         </profile>
     </profiles>

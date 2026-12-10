@@ -155,22 +155,6 @@
                 <directory>src/main/resources</directory>
                 <filtering>true</filtering>
             </resource>
-            <resource>
-                <directory>src/main/docker</directory>
-                <targetPath>${project.build.directory}/ImageBuild</targetPath>
-                <excludes>
-                    <exclude>*.sh</exclude>
-                </excludes>
-                <filtering>true</filtering>
-            </resource>
-            <resource>
-                <directory>src/main/docker</directory>
-                <targetPath>${project.build.directory}/ImageBuild</targetPath>
-                <includes>
-                    <include>*.sh</include>
-                </includes>
-                <filtering>false</filtering>
-            </resource>
         </resources>
 
         <pluginManagement>
@@ -260,16 +244,6 @@
 
             <plugin>
                 <artifactId>maven-shade-plugin</artifactId>
-            </plugin>
-
-            <plugin>
-                <groupId>org.codehaus.mojo</groupId>
-                <artifactId>build-helper-maven-plugin</artifactId>
-            </plugin>
-
-            <plugin>
-                <groupId>io.fabric8</groupId>
-                <artifactId>docker-maven-plugin</artifactId>
             </plugin>
 
         </plugins>

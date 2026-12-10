@@ -354,11 +354,11 @@ public class DevToolsWebSocketClientImpl extends WebSocketClient implements DevT
             final JsonNode messageRoot = this.jsonMapper.readTree(message);
             if (messageRoot.isObject())
             {
-                if (messageRoot.hasNonNull("id"))
+                if (messageRoot.hasNonNull("id") && messageRoot.hasNonNull("result"))
                 {
                     this.onCommandResponse(message, messageRoot);
                 }
-                else if (messageRoot.hasNonNull("method"))
+                else if (messageRoot.hasNonNull("method") && messageRoot.hasNonNull("params"))
                 {
                     this.onEventMessage(messageRoot);
                 }
@@ -577,9 +577,12 @@ public class DevToolsWebSocketClientImpl extends WebSocketClient implements DevT
         {
             this.commandSyncLock.unlock();
         }
+        
+        final String payload = new String(bos.toByteArray());
+        LOGGER.debug("Sending command {}", payload);
         try
         {
-            this.send(new String(bos.toByteArray()));
+            this.send(payload);
 
             // TODO configurable timeout
             final Optional<JsonNode> response = commandSync.waitForResponse(30000);

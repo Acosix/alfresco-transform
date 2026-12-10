@@ -58,6 +58,8 @@ import de.acosix.alfresco.transform.misc.cdt.DevToolsWebSocketClient;
 import de.acosix.alfresco.transform.misc.cdt.IOCloseParameters;
 import de.acosix.alfresco.transform.misc.cdt.IOReadParameters;
 import de.acosix.alfresco.transform.misc.cdt.IOReadResponse;
+import de.acosix.alfresco.transform.misc.cdt.NavigateParameters;
+import de.acosix.alfresco.transform.misc.cdt.NavigateResponse;
 import de.acosix.alfresco.transform.misc.cdt.PrintToPdfParameters;
 import de.acosix.alfresco.transform.misc.cdt.PrintToPdfParameters.TransferMode;
 import de.acosix.alfresco.transform.misc.cdt.PrintToPdfResponse;
@@ -142,13 +144,13 @@ public class DevToolsTransformer extends AbstractTransformer
 
         try
         {
-            final String targetId = this.createTarget(dataUrl, targetMimetype, options);
+            final String targetId = this.createTarget(targetMimetype, options);
             try
             {
                 final String sessionId = this.createSession(targetId);
                 try
                 {
-                    this.waitForPageLoad(sessionId, remainingTimeout);
+                    this.loadPage(sessionId, dataUrl, remainingTimeout);
                     remainingTimeout = timeout - (System.currentTimeMillis() - start);
 
                     if (APPLICATION_PDF.equals(targetMimetype))
@@ -181,7 +183,7 @@ public class DevToolsTransformer extends AbstractTransformer
         final Charset cs = sourceEncoding != null ? Charset.forName(sourceEncoding) : StandardCharsets.UTF_8;
         final List<String> lines = Files.readAllLines(sourceFile, cs);
 
-        final StringBuilder urlBuilder = new StringBuilder(20480);
+        final StringBuilder urlBuilder = new StringBuilder(102400);
         urlBuilder.append("data:").append(sourceMimetype).append(";charset=UTF-8,");
 
         for (final String line : lines)
@@ -276,10 +278,10 @@ public class DevToolsTransformer extends AbstractTransformer
         urlBuilder.append("%0D");
     }
 
-    private String createTarget(final String dataUrl, final String targetMimetype, final Map<String, String> options)
+    private String createTarget(final String targetMimetype, final Map<String, String> options)
     {
         final CreateTargetParameters createTargetRq = new CreateTargetParameters();
-        createTargetRq.setUrl(dataUrl);
+        createTargetRq.setUrl("about:blank");
 
         if (IMAGE_JPEG.equals(targetMimetype) || IMAGE_PNG.equals(targetMimetype))
         {
@@ -310,7 +312,6 @@ public class DevToolsTransformer extends AbstractTransformer
 
     private String createSession(final String targetId)
     {
-
         final AttachToTargetParameters attachTargetRq = new AttachToTargetParameters();
         attachTargetRq.setTargetId(targetId);
         attachTargetRq.setFlatten(Boolean.TRUE);
@@ -322,31 +323,44 @@ public class DevToolsTransformer extends AbstractTransformer
         return sessionId;
     }
 
-    private void waitForPageLoad(final String sessionId, final long timeout)
+    private void loadPage(final String sessionId, final String dataUrl, final long timeout)
     {
-        this.client.send("Page", "enable", sessionId);
-
         final CountDownLatch pageLoadedLatch = new CountDownLatch(1);
         this.client.registerListener(sessionId, (domain, command, eventSessionId, payload) -> {
             boolean keepListening = true;
+            LOGGER.debug("Received {} command with payload {} from session {} in Chrome", command, payload, sessionId);
             if ("Page".equals(domain) && "loadEventFired".equals(command))
             {
                 pageLoadedLatch.countDown();
                 keepListening = false;
+                LOGGER.debug("Stopping to listen for page load event in session {}", sessionId);
             }
             return keepListening;
         });
 
+        this.client.send("Page", "enable", sessionId);
+
+        final NavigateParameters navigateRq = new NavigateParameters();
+        navigateRq.setUrl(dataUrl);
+        final NavigateResponse navigateRs = this.client.send(sessionId, navigateRq, NavigateResponse::new);
+        if (navigateRs.getErrorText() != null)
+        {
+            throw new TransformationException(500, navigateRs.getErrorText());
+        }
+
         try
         {
+            LOGGER.debug("About to wait for page load in session {} for max of {} ms", sessionId, timeout);
             if (!pageLoadedLatch.await(timeout, TimeUnit.MILLISECONDS))
             {
+                LOGGER.debug("Timed out waiting for page to load in session {}", sessionId);
                 throw new TransformationException(408, "Timed out waiting for page to load");
             }
         }
         catch (final InterruptedException iex)
         {
             Thread.currentThread().interrupt();
+            LOGGER.debug("Interrupted while waiting for page to load in session {}", sessionId);
             throw new TransformationException(500, "Interrupted while waiting for page to load", iex);
         }
     }
@@ -363,6 +377,7 @@ public class DevToolsTransformer extends AbstractTransformer
             throw new TransformationException(400, ex.getMessage());
         }
         printToPdfRq.setTransferMode(TransferMode.ReturnAsStream);
+        LOGGER.debug("Requesting PDF print in session {}", sessionId);
         final PrintToPdfResponse printToPdfRs = this.client.send(sessionId, printToPdfRq, PrintToPdfResponse::new);
 
         final IOReadParameters ioReadRq = new IOReadParameters();
@@ -394,9 +409,11 @@ public class DevToolsTransformer extends AbstractTransformer
 
                 eof = Boolean.TRUE.equals(ioReadRs.getEof());
             }
+            LOGGER.debug("Completed writing of result in session {} into {}", sessionId, targetFile);
         }
         catch (final IOException ioex)
         {
+            LOGGER.debug("Failed to write result in session {} into {}", sessionId, targetFile, ioex);
             throw new TransformationException(500, "Failed to retrieve result PDF", ioex);
         }
         finally
@@ -426,12 +443,18 @@ public class DevToolsTransformer extends AbstractTransformer
         {
             throw new TransformationException(400, ex.getMessage());
         }
+
         if (IMAGE_JPEG.equals(targetMimetype))
         {
             screenshotRq.setFormat(Format.jpeg);
         }
-        final CaptureScreenshotResponse screenshotRs = this.client.send(sessionId, screenshotRq, CaptureScreenshotResponse::new);
+        else
+        {
+            screenshotRq.setFormat(Format.png);
+        }
 
+        LOGGER.debug("Requesting screenshot in session {}", sessionId);
+        final CaptureScreenshotResponse screenshotRs = this.client.send(sessionId, screenshotRq, CaptureScreenshotResponse::new);
         final Decoder base64Decoder = Base64.getDecoder();
 
         try (OutputStream os = Files.newOutputStream(targetFile, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING))
@@ -439,9 +462,11 @@ public class DevToolsTransformer extends AbstractTransformer
             final String data = screenshotRs.getData();
             final byte[] dataBytes = base64Decoder.decode(data);
             os.write(dataBytes);
+            LOGGER.debug("Completed writing of result in session {} into {}", sessionId, targetFile);
         }
         catch (final IOException ioex)
         {
+            LOGGER.debug("Failed to write result in session {} into {}", sessionId, targetFile, ioex);
             throw new TransformationException(500, "Failed to write result image", ioex);
         }
     }
@@ -453,6 +478,7 @@ public class DevToolsTransformer extends AbstractTransformer
             final DetachFromTargetParameters detachTargetRq = new DetachFromTargetParameters();
             detachTargetRq.setSessionId(sessionId);
             this.client.send(detachTargetRq);
+            LOGGER.debug("Closed session {}", sessionId);
         }
         catch (final DevToolsException dte)
         {

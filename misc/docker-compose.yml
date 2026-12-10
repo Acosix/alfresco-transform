@@ -9,18 +9,7 @@ services:
             - transformers
         environment:
             - DEBUG=true
-            - T_devtools.host=chrome
-            - T_devtools.port=9222
             - T_application.host=transformer
-        restart: unless-stopped
-
-    chrome:
-        image: acosix/baseimage-chrome-headless:20220603
-        hostname: chrome
-        networks:
-            transformers:
-                aliases:
-                    - chrome
         restart: unless-stopped
 
 networks:
