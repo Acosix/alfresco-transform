@@ -100,6 +100,10 @@ public class OnlyOfficeTransformerApplication extends TransformerApplication
             onlyOfficeClient = new HttpClient();
         }
         onlyOfficeClient.setMaxRedirects(1);
+        // Jetty default idle timeout is 30s; conversion of large Office files often needs longer
+        // while waiting for ConvertService to finish (must align with onlyoffice.defaultTimeout)
+        final int conversionTimeout = this.context.getIntegerProperty("onlyoffice.defaultTimeout", 900000, 1, Integer.MAX_VALUE);
+        onlyOfficeClient.setIdleTimeout(conversionTimeout);
 
         try
         {

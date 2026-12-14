@@ -308,6 +308,7 @@ public class OnlyOfficeTransformer extends AbstractTransformer
         LOGGER.debug("Mapped transformation to base request payload {}", payload);
 
         final Request request = this.httpClient.newRequest(this.onlyOfficeConversionUrl).method(HttpMethod.POST);
+        request.idleTimeout(this.defaultConversionTimeout, TimeUnit.MILLISECONDS);
         request.headers(h -> h.add(HttpHeader.ACCEPT, MimeTypes.Type.APPLICATION_JSON.asString()));
 
         if (this.tokenManager != null)
@@ -606,10 +607,12 @@ public class OnlyOfficeTransformer extends AbstractTransformer
     private void downloadFile(final String fileUrl, final Path targetFile)
     {
         final InputStreamResponseListener listener = new InputStreamResponseListener();
-        this.httpClient.newRequest(fileUrl).method(HttpMethod.GET).send(listener);
+        this.httpClient.newRequest(fileUrl).method(HttpMethod.GET)
+                .idleTimeout(this.defaultConversionTimeout, TimeUnit.MILLISECONDS).send(listener);
         try
         {
-            final Response response = listener.get(2, TimeUnit.SECONDS);
+            // allow enough time for OnlyOffice to start streaming a large result file
+            final Response response = listener.get(this.defaultConversionTimeout, TimeUnit.MILLISECONDS);
 
             if (response.getStatus() == HttpStatus.OK_200)
             {
