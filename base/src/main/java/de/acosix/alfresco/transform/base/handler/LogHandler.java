@@ -20,27 +20,28 @@ import java.io.PrintWriter;
 import java.io.Writer;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 
+import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpMethod;
 import org.eclipse.jetty.http.HttpStatus;
 import org.eclipse.jetty.http.MimeTypes;
+import org.eclipse.jetty.io.content.ContentSinkOutputStream;
+import org.eclipse.jetty.server.Handler;
 import org.eclipse.jetty.server.Request;
-import org.eclipse.jetty.server.handler.AbstractHandler;
+import org.eclipse.jetty.server.Response;
+import org.eclipse.jetty.util.Callback;
+import org.eclipse.jetty.util.Fields;
 import org.owasp.encoder.Encode;
 
 import de.acosix.alfresco.transform.base.TransformationLog;
 import de.acosix.alfresco.transform.base.TransformationLog.Entry;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * @author Axel Faust
  */
-public class LogHandler extends AbstractHandler
+public class LogHandler extends Handler.Abstract
 {
 
     private final String applicationName;
@@ -59,22 +60,21 @@ public class LogHandler extends AbstractHandler
      * {@inheritDoc}
      */
     @Override
-    public void handle(final String target, final Request baseRequest, final HttpServletRequest request, final HttpServletResponse response)
-            throws IOException, ServletException
+    public boolean handle(final Request request, final Response response, final Callback callback) throws Exception
     {
-        if (target.equals("/log"))
+        final String path = request.getHttpURI().getCanonicalPath();
+        if (path.equals("/log"))
         {
-            if (baseRequest.getMethod().equals(HttpMethod.GET.name()))
+            if (request.getMethod().equals(HttpMethod.GET.name()))
             {
                 // TODO optional JSON rendering variant based on Accept header
-
-                final String countStr = request.getParameter("count");
+                final Fields parameters = Request.getParameters(request);
+                final String countStr = parameters.getValue("count");
                 final int count = countStr != null && !countStr.isBlank() ? Integer.parseInt(countStr) : 25;
 
                 response.setStatus(HttpStatus.OK_200);
-                response.addHeader("Content-Type", MimeTypes.Type.TEXT_HTML_UTF_8.asString());
-                response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-                try (final PrintWriter writer = response.getWriter())
+                response.getHeaders().add(HttpHeader.CONTENT_TYPE, MimeTypes.Type.TEXT_HTML_UTF_8.asString());
+                try (final Writer writer = new PrintWriter(new ContentSinkOutputStream(response)))
                 {
                     this.writeLogPage(writer, count);
                 }
@@ -82,11 +82,11 @@ public class LogHandler extends AbstractHandler
             else
             {
                 response.setStatus(HttpStatus.METHOD_NOT_ALLOWED_405);
-                response.flushBuffer();
             }
-
-            baseRequest.setHandled(true);
+            callback.succeeded();
+            return true;
         }
+        return false;
     }
 
     private void writeLogPage(final Writer writer, final int numberOfEntries) throws IOException

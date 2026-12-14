@@ -18,9 +18,9 @@ package de.acosix.alfresco.transform.onlyoffice;
 import java.util.Locale;
 
 import org.eclipse.jetty.client.HttpClient;
-import org.eclipse.jetty.client.dynamic.HttpClientTransportDynamic;
+import org.eclipse.jetty.client.transport.HttpClientTransportDynamic;
 import org.eclipse.jetty.io.ClientConnector;
-import org.eclipse.jetty.server.handler.HandlerList;
+import org.eclipse.jetty.server.Handler;
 import org.eclipse.jetty.util.ssl.SslContextFactory;
 import org.eclipse.jetty.util.ssl.SslContextFactory.Client;
 import org.slf4j.Logger;
@@ -118,9 +118,9 @@ public class OnlyOfficeTransformerApplication extends TransformerApplication
      * {@inheritDoc}
      */
     @Override
-    protected HandlerList createEndpoints()
+    protected Handler.Sequence createEndpoints()
     {
-        final HandlerList handlerList = super.createEndpoints();
+        final Handler.Sequence handlerList = super.createEndpoints();
 
         final SourceFileAccessHandler sourceFileAccessHandler = new SourceFileAccessHandler(this.context, this.sharedFileAccessor);
         sourceFileAccessHandler.setTokenManager(this.tokenManager);

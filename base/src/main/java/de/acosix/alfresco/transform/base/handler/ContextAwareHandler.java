@@ -15,14 +15,14 @@
  */
 package de.acosix.alfresco.transform.base.handler;
 
-import org.eclipse.jetty.server.handler.AbstractHandler;
+import org.eclipse.jetty.server.Handler;
 
 import de.acosix.alfresco.transform.base.Context;
 
 /**
  * @author Axel Faust
  */
-public abstract class ContextAwareHandler extends AbstractHandler
+public abstract class ContextAwareHandler extends Handler.Abstract
 {
 
     protected final Context context;

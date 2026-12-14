@@ -15,25 +15,21 @@
  */
 package de.acosix.alfresco.transform.base.handler;
 
-import java.io.IOException;
-
 import org.eclipse.jetty.http.HttpStatus;
 import org.eclipse.jetty.server.Handler;
 import org.eclipse.jetty.server.Request;
-import org.eclipse.jetty.server.handler.HandlerList;
+import org.eclipse.jetty.server.Response;
+import org.eclipse.jetty.util.Callback;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import de.acosix.alfresco.transform.base.StatusException;
 import de.acosix.alfresco.transform.base.TransformationLog;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * @author Axel Faust
  */
-public class HandlerListWithErrorHandling extends HandlerList
+public class HandlerListWithErrorHandling extends Handler.Sequence
 {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(HandlerListWithErrorHandling.class);
@@ -51,12 +47,11 @@ public class HandlerListWithErrorHandling extends HandlerList
      * {@inheritDoc}
      */
     @Override
-    public void handle(final String target, final Request baseRequest, final HttpServletRequest request, final HttpServletResponse response)
-            throws IOException, ServletException
+    public boolean handle(final Request request, final Response response, final Callback callback)
     {
         try
         {
-            super.handle(target, baseRequest, request, response);
+            return super.handle(request, response, callback);
         }
         catch (final StatusException e)
         {
@@ -64,25 +59,27 @@ public class HandlerListWithErrorHandling extends HandlerList
             LOGGER.debug("Reporting error status {} with message {}", e.getStatus(), message);
             if (message == null || message.isBlank())
             {
-                response.sendError(e.getStatus());
+                Response.writeError(request, response, callback, e.getStatus());
             }
             else
             {
-                response.sendError(e.getStatus(), message);
+                Response.writeError(request, response, callback, e.getStatus(), message);
             }
 
             this.transformationLog.getCurrentEntry().ifPresent(le -> le.setStatus(e.getStatus(), e.getMessage()));
+            callback.failed(e);
+            return true;
         }
         catch (final Exception e)
         {
             if (!response.isCommitted())
             {
-                LOGGER.error("Uncaught exception in unhandled / incompetely handled request {}", baseRequest, e);
-                response.sendError(HttpStatus.INTERNAL_SERVER_ERROR_500, e.getMessage());
+                LOGGER.error("Uncaught exception in unhandled / incompetely handled request {}", request, e);
+                Response.writeError(request, response, callback, HttpStatus.INTERNAL_SERVER_ERROR_500, e.getMessage());
             }
             else
             {
-                LOGGER.error("Uncaught exception in already handled request {}", baseRequest, e);
+                LOGGER.error("Uncaught exception in already handled request {}", request, e);
             }
 
             this.transformationLog.getCurrentEntry().ifPresent(le -> {
@@ -91,6 +88,8 @@ public class HandlerListWithErrorHandling extends HandlerList
                     le.setStatus(HttpStatus.INTERNAL_SERVER_ERROR_500, e.getMessage());
                 }
             });
+            callback.failed(e);
+            return true;
         }
         finally
         {

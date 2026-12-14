@@ -15,24 +15,22 @@
  */
 package de.acosix.alfresco.transform.base.handler;
 
-import java.io.IOException;
-import java.io.PrintWriter;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 
+import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpMethod;
 import org.eclipse.jetty.http.HttpStatus;
 import org.eclipse.jetty.http.MimeTypes;
+import org.eclipse.jetty.server.Handler;
 import org.eclipse.jetty.server.Request;
-import org.eclipse.jetty.server.handler.AbstractHandler;
-
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
+import org.eclipse.jetty.server.Response;
+import org.eclipse.jetty.util.Callback;
 
 /**
  * @author Axel Faust
  */
-public class VersionHandler extends AbstractHandler
+public class VersionHandler extends Handler.Abstract
 {
 
     private String version;
@@ -48,7 +46,7 @@ public class VersionHandler extends AbstractHandler
      * underlying software packages
      *
      * @param version
-     *            the updated version information
+     *     the updated version information
      */
     public void setVersion(final String version)
     {
@@ -71,29 +69,25 @@ public class VersionHandler extends AbstractHandler
      * {@inheritDoc}
      */
     @Override
-    public void handle(final String target, final Request baseRequest, final HttpServletRequest request, final HttpServletResponse response)
-            throws IOException, ServletException
+    public boolean handle(final Request request, final Response response, final Callback callback) throws Exception
     {
-        if (target.equals("/version"))
+        final String path = request.getHttpURI().getCanonicalPath();
+        if (path.equals("/version"))
         {
-            if (baseRequest.getMethod().equals(HttpMethod.GET.name()))
+            if (request.getMethod().equals(HttpMethod.GET.name()))
             {
                 response.setStatus(HttpStatus.OK_200);
-                response.addHeader("Content-Type", MimeTypes.Type.TEXT_PLAIN_UTF_8.asString());
-                response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-
-                try (PrintWriter writer = response.getWriter())
-                {
-                    writer.write(this.version);
-                }
+                response.getHeaders().add(HttpHeader.CONTENT_TYPE, MimeTypes.Type.TEXT_PLAIN_UTF_8.asString());
+                response.write(true, ByteBuffer.wrap(this.version.getBytes(StandardCharsets.UTF_8)), callback);
             }
             else
             {
                 response.setStatus(HttpStatus.METHOD_NOT_ALLOWED_405);
-                response.flushBuffer();
             }
-            baseRequest.setHandled(true);
+            callback.succeeded();
+            return true;
         }
+        return false;
     }
 
 }

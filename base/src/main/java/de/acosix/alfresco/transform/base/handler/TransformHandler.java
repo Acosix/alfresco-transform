@@ -23,12 +23,12 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.Reader;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
-import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,21 +36,31 @@ import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import org.alfresco.transform.client.model.TransformReply;
 import org.eclipse.jetty.client.HttpClient;
-import org.eclipse.jetty.client.api.Response;
-import org.eclipse.jetty.client.dynamic.HttpClientTransportDynamic;
-import org.eclipse.jetty.client.util.InputStreamResponseListener;
+import org.eclipse.jetty.client.InputStreamResponseListener;
+import org.eclipse.jetty.client.transport.HttpClientConnectionFactory;
+import org.eclipse.jetty.client.transport.HttpClientTransportDynamic;
+import org.eclipse.jetty.http.HttpField;
 import org.eclipse.jetty.http.HttpFields;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpMethod;
 import org.eclipse.jetty.http.HttpStatus;
 import org.eclipse.jetty.http.MimeTypes;
+import org.eclipse.jetty.http.MultiPart.Part;
+import org.eclipse.jetty.http.MultiPartConfig;
+import org.eclipse.jetty.http.MultiPartFormData;
 import org.eclipse.jetty.io.ClientConnector;
+import org.eclipse.jetty.io.content.ContentSinkOutputStream;
+import org.eclipse.jetty.io.content.ContentSourceInputStream;
 import org.eclipse.jetty.server.Request;
-import org.eclipse.jetty.util.StringUtil;
+import org.eclipse.jetty.server.Response;
+import org.eclipse.jetty.util.Callback;
+import org.eclipse.jetty.util.Fields;
+import org.eclipse.jetty.util.Promise;
 import org.eclipse.jetty.util.UrlEncoded;
 import org.eclipse.jetty.util.ssl.SslContextFactory;
 import org.eclipse.jetty.util.ssl.SslContextFactory.Client;
@@ -67,11 +77,6 @@ import de.acosix.alfresco.transform.base.TransformationLog;
 import de.acosix.alfresco.transform.base.TransformationLog.MutableEntry;
 import de.acosix.alfresco.transform.base.Transformer;
 import de.acosix.alfresco.transform.base.dto.TransformRequest;
-import jakarta.servlet.MultipartConfigElement;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.Part;
 
 /**
  * @author Axel Faust
@@ -91,11 +96,9 @@ public class TransformHandler extends ContextAwareHandler
 
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
-    // since we use raw handlers without a full servlet context, we need to set a multipart config on a request before handling multipart
-    // request messages
-    private final MultipartConfigElement multiPartConfig;
-
     private final int directAccessUrlResponseReadTimeout;
+
+    private final MultiPartConfig config;
 
     private final HttpClient directAccessUrlClient;
 
@@ -110,11 +113,11 @@ public class TransformHandler extends ContextAwareHandler
         this.defaultTransformTimeout = this.context.getLongProperty("application.default.transformTimeout",
                 RequestConstants.DEFAULT_TRANSFORM_TIMEOUT, 1, Long.MAX_VALUE);
 
-        final Path tmpDir = context.createTempFileSubDirectory("multipartRequest");
+        final Path tempDirectory = context.createTempFileSubDirectory("multipartRequest");
         final long maxFileSize = context.getLongProperty("application.multipartRequest.maxFileSize", -1, -1, Long.MAX_VALUE);
         final long maxRequestSize = context.getLongProperty("application.multipartRequest.maxRequestSize", -1, -1, Long.MAX_VALUE);
-
-        this.multiPartConfig = new MultipartConfigElement(tmpDir.toString(), maxFileSize, maxRequestSize, 1024 * 100);
+        this.config = new MultiPartConfig.Builder().location(tempDirectory).maxPartSize(maxFileSize).maxMemoryPartSize(102400)
+                .maxSize(maxRequestSize).build();
 
         this.directAccessUrlResponseReadTimeout = context.getIntegerProperty("directAccessUrl.responseTimeoutMillis", 5000, 0, 300000);
 
@@ -122,7 +125,7 @@ public class TransformHandler extends ContextAwareHandler
         final Client sslContextFactory = context.getSslContextFactory("directAccessUrl.ssl", SslContextFactory.Client::new);
         final ClientConnector clientConnector = new ClientConnector();
         clientConnector.setSslContextFactory(sslContextFactory);
-        this.directAccessUrlClient = new HttpClient(new HttpClientTransportDynamic(clientConnector));
+        this.directAccessUrlClient = new HttpClient(new HttpClientTransportDynamic(clientConnector, HttpClientConnectionFactory.HTTP11));
 
         try
         {
@@ -139,72 +142,117 @@ public class TransformHandler extends ContextAwareHandler
      * {@inheritDoc}
      */
     @Override
-    public void handle(final String target, final Request baseRequest, final HttpServletRequest request, final HttpServletResponse response)
-            throws IOException, ServletException
+    public boolean handle(final Request request, final Response response, final Callback callback) throws Exception
     {
-        if (target.equals("/transform"))
+        final String path = request.getHttpURI().getCanonicalPath();
+        if (path.equals("/transform"))
         {
-            if (!baseRequest.getMethod().equals(HttpMethod.POST.name()))
+            if (!request.getMethod().equals(HttpMethod.POST.name()))
             {
                 throw new StatusException(HttpStatus.METHOD_NOT_ALLOWED_405, "Only POST requests supported on this endpoint");
             }
 
             final MutableEntry logEntry = this.transformationLog.startNewEntry();
 
-            final String contentType = baseRequest.getContentType();
-            final int semiColonIdx = contentType.indexOf(';');
-            final String mimetypeOnly = semiColonIdx != -1 ? contentType.substring(0, semiColonIdx) : contentType;
-
-            if (MimeTypes.Type.MULTIPART_FORM_DATA.is(mimetypeOnly))
+            final HttpField contentType = request.getHeaders().getField(HttpHeader.CONTENT_TYPE);
+            final String contentTypeStr = contentType.getValue();
+            final MimeTypes.Type mimetype;
+            if (contentTypeStr.contains(";"))
             {
-                baseRequest.setAttribute(Request.__MULTIPART_CONFIG_ELEMENT, this.multiPartConfig);
-                this.handleMultiPartRequest(request, response, logEntry);
-            }
-            else if (MimeTypes.Type.APPLICATION_JSON.is(mimetypeOnly))
-            {
-                final String charset = MimeTypes.getCharsetFromContentType(contentType);
-                final boolean utf8 = !StringUtil.__ISO_8859_1.equals(charset);
-                this.handleJSONRequest(utf8, request, response, logEntry);
+                mimetype = MimeTypes.getBaseType(contentTypeStr.substring(0, contentTypeStr.indexOf(';')));
             }
             else
             {
-                LOGGER.debug("Rejecting transformation request with invalid request content type {}", contentType);
-                throw new StatusException(HttpStatus.BAD_REQUEST_400,
-                        "Only multipart/form-data or application/json requests supported on this endpoint");
+                mimetype = MimeTypes.getBaseType(contentTypeStr);
             }
 
-            baseRequest.setHandled(true);
+            switch (mimetype)
+            {
+                case MimeTypes.Type.MULTIPART_FORM_DATA:
+                    this.handleMultiPartRequest(request, response, callback, logEntry);
+                    break;
+                case MimeTypes.Type.APPLICATION_JSON:
+                    final Charset charset = MimeTypes.getCharsetFromContentType(contentType);
+                    final boolean utf8 = StandardCharsets.UTF_8.equals(charset);
+                    this.handleJSONRequest(utf8, request, response, callback, logEntry);
+                    break;
+                default:
+                    LOGGER.debug("Rejecting transformation request with invalid request content type {} (mimetype {})",
+                            contentTypeStr, mimetype);
+                    throw new StatusException(HttpStatus.BAD_REQUEST_400,
+                            "Only multipart/form-data or application/json requests supported on this endpoint");
+            }
+            return true;
         }
+        return false;
     }
 
-    private void handleMultiPartRequest(final HttpServletRequest request, final HttpServletResponse response, final MutableEntry logEntry)
-            throws IOException, ServletException
+    private void handleMultiPartRequest(final Request request, final Response response, final Callback callback,
+            final MutableEntry logEntry) throws IOException
     {
-        final Part filePart = this.getPart(request, "file", false);
-        final String targetExtension = this.getParameter(request, RequestConstants.TARGET_EXTENSION, true);
+        final String contentType = request.getHeaders().get(HttpHeader.CONTENT_TYPE);
+        final Fields parameters = new Fields();
+
+        final AtomicReference<Part> filePart = new AtomicReference<>();
+
+        MultiPartFormData.onParts(request, request, contentType, this.config, new Promise.Invocable<>()
+        {
+
+            @Override
+            public void succeeded(final MultiPartFormData.Parts parts)
+            {
+                parts.forEach(part -> {
+                    final HttpField contentDisposition = part.getHeaders().getField(HttpHeader.CONTENT_DISPOSITION);
+                    final Charset charset = MimeTypes.getCharsetFromContentType(contentDisposition);
+                    if ("file".equals(part.getName()))
+                    {
+                        filePart.set(part);
+                    }
+                    else
+                    {
+                        parameters.put(part.getName(), part.getContentAsString(charset));
+                    }
+                });
+            }
+
+            @Override
+            public void failed(Throwable x)
+            {
+                Response.writeError(request, response, callback, HttpStatus.INTERNAL_SERVER_ERROR_500, x.getMessage());
+            }
+        });
+
+        if (response.isCommitted())
+        {
+            return;
+        }
+
+        Part filePartRef = filePart.get();
+        final String targetExtension = this.getParameter(parameters, RequestConstants.TARGET_EXTENSION, true);
         // Alfresco transformer apps have both mimetypes as non-required in API, which is a lie
         // if not provided, transformer registry lookup will report error later on
         // we require target mimetype and try to fall back on content type in provided file for source
-        String sourceMimetype = this.getParameter(request, RequestConstants.SOURCE_MIMETYPE, false);
-        if (filePart != null && (sourceMimetype == null || sourceMimetype.isBlank()))
+        String sourceMimetype = this.getParameter(parameters, RequestConstants.SOURCE_MIMETYPE, false);
+        if (filePartRef != null && (sourceMimetype == null || sourceMimetype.isBlank()))
         {
-            sourceMimetype = filePart.getContentType();
+            sourceMimetype = MimeTypes
+                    .getMimeTypeAsStringFromContentType(filePartRef.getHeaders().getField(HttpHeader.CONTENT_DISPOSITION));
         }
-        final String targetMimetype = this.getParameter(request, RequestConstants.TARGET_MIMETYPE, true);
-        final String timeout = this.getParameter(request, RequestConstants.TIMEOUT, false);
+        final String targetMimetype = this.getParameter(parameters, RequestConstants.TARGET_MIMETYPE, true);
+        final String timeout = this.getParameter(parameters, RequestConstants.TIMEOUT, false);
         final Long timeoutL = timeout != null && !timeout.isBlank() ? Long.parseLong(timeout) : null;
-        final String directAccessUrl = this.getParameter(request, RequestConstants.DIRECT_ACCESS_URL, filePart == null);
-        final Map<String, String> transformationRequestParameters = this.getTransformationRequestParameters(request);
+        final String directAccessUrl = this.getParameter(parameters, RequestConstants.DIRECT_ACCESS_URL, filePart == null);
+        final Map<String, String> transformationRequestParameters = this.getTransformationRequestParameters(parameters);
 
         logEntry.recordRequestValues(sourceMimetype, -1, targetMimetype, transformationRequestParameters);
         LOGGER.debug(
                 "Handling multipart/form-data transformation request from source mimetype {} to target {}, using extension {}, timeout {} and request parameters {}",
                 sourceMimetype, targetMimetype, targetExtension, timeout != null ? timeout : "(default)", transformationRequestParameters);
 
-        String sourceFileName = this.getParameter(request, RequestConstants.SOURCE_FILENAME, filePart == null);
-        if (filePart != null && (sourceFileName == null || sourceFileName.isBlank()))
+        String sourceFileName = this.getParameter(parameters, RequestConstants.SOURCE_FILENAME, filePart == null);
+        if (filePartRef != null && (sourceFileName == null || sourceFileName.isBlank()))
         {
-            sourceFileName = this.getEffectiveSourceFileName(filePart);
+            sourceFileName = this.getEffectiveSourceFileName(filePartRef);
         }
 
         Path sourceFile = null;
@@ -221,7 +269,7 @@ public class TransformHandler extends ContextAwareHandler
                 }
                 else
                 {
-                    sourceFile = this.prepareSourceFile(filePart, sourceFileName);
+                    sourceFile = this.prepareSourceFile(filePartRef, sourceFileName);
                 }
 
                 // sourceFile should now be in local temporary files, so there should be no IOException
@@ -239,7 +287,7 @@ public class TransformHandler extends ContextAwareHandler
             {
                 final String messageWithCause = messageWithCause("Failed to perform transformation", stex);
                 logEntry.setStatus(stex.getStatus(), messageWithCause);
-                response.sendError(stex.getStatus(), messageWithCause);
+                Response.writeError(request, response, callback, stex.getStatus(), messageWithCause);
                 failed = true;
                 LOGGER.debug("Transformation failed with code {}", stex.getStatus(), stex);
             }
@@ -247,7 +295,7 @@ public class TransformHandler extends ContextAwareHandler
             {
                 final String messageWithCause = messageWithCause("Unexpected error during transformation request processing", ex);
                 logEntry.setStatus(HttpStatus.INTERNAL_SERVER_ERROR_500, messageWithCause);
-                response.sendError(HttpStatus.INTERNAL_SERVER_ERROR_500, messageWithCause);
+                Response.writeError(request, response, callback, HttpStatus.INTERNAL_SERVER_ERROR_500, messageWithCause);
                 failed = true;
                 LOGGER.debug("Transformation failed with unexpected error (sending 500)", ex);
             }
@@ -255,18 +303,19 @@ public class TransformHandler extends ContextAwareHandler
             if (!failed)
             {
                 response.setStatus(HttpStatus.OK_200);
-                response.setContentType(targetMimetype);
                 final long targetSize = Files.size(targetFile);
                 logEntry.recordResultSize(targetSize);
-                response.setContentLengthLong(targetSize);
-                response.setHeader("Content-Disposition",
+                response.getHeaders().add(HttpHeader.CONTENT_TYPE, targetMimetype).add(HttpHeader.CONTENT_LENGTH, targetSize).add(
+                        HttpHeader.CONTENT_DISPOSITION,
                         "attachment; filename*= UTF-8''" + UrlEncoded.encodeString(targetFileName, StandardCharsets.UTF_8));
-                try (final OutputStream os = response.getOutputStream())
+
+                try (final OutputStream os = new ContentSinkOutputStream(response))
                 {
                     Files.copy(targetFile, os);
                 }
 
                 logEntry.setStatus(HttpStatus.OK_200);
+                callback.succeeded();
             }
 
             this.transformationLog.closeCurrentEntry();
@@ -279,14 +328,14 @@ public class TransformHandler extends ContextAwareHandler
         }
     }
 
-    private void handleJSONRequest(final boolean utf8, final HttpServletRequest request, final HttpServletResponse response,
-            final MutableEntry logEntry) throws IOException
+    private void handleJSONRequest(final boolean utf8, final Request request, final Response response, final Callback callback,
+            final MutableEntry logEntry) throws Exception
     {
         LOGGER.debug("Handling JSON transformation request in {}", utf8 ? "UTF-8" : "ISO-8859-1");
 
         TransformRequest transformRequest;
 
-        try (Reader reader = new InputStreamReader(request.getInputStream(),
+        try (final Reader reader = new InputStreamReader(Request.asInputStream(request),
                 (utf8 ? StandardCharsets.UTF_8 : StandardCharsets.ISO_8859_1).name()))
         {
             transformRequest = this.jsonMapper.readValue(reader, TransformRequest.class);
@@ -305,7 +354,8 @@ public class TransformHandler extends ContextAwareHandler
 
         // if not provided via request body but via request parameters
         // handle timeout for compatibility with how Alfresco transformers handle it (should really be in JSON there as well)
-        final String timeoutParam = this.getParameter(request, "timeout", false);
+        final Fields requestFields = Request.getParameters(request);
+        final String timeoutParam = this.getParameter(requestFields, "timeout", false);
         if (transformRequest.getTimeout() == null && timeoutParam != null && !timeoutParam.isBlank())
         {
             try
@@ -383,20 +433,20 @@ public class TransformHandler extends ContextAwareHandler
         LOGGER.debug("Sending {} response for JSON transformation - full reply: {}",
                 transformReply.getStatus() == HttpStatus.CREATED_201 ? "success" : "error", transformReply);
 
-        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         response.setStatus(transformReply.getStatus());
-        response.setContentType(MimeTypes.Type.APPLICATION_JSON_UTF_8.asString());
-        try (final OutputStream os = response.getOutputStream())
+        response.getHeaders().add(HttpHeader.CONTENT_TYPE, MimeTypes.Type.APPLICATION_JSON_UTF_8.asString());
+        try (final OutputStream os = new ContentSinkOutputStream(response))
         {
             this.jsonMapper.writeValue(os, transformReply);
         }
 
         this.transformationLog.closeCurrentEntry();
+        callback.succeeded();
     }
 
     private String getEffectiveSourceFileName(final Part filePart)
     {
-        String sourceFileName = filePart.getSubmittedFileName();
+        String sourceFileName = filePart.getFileName();
         if (sourceFileName == null || sourceFileName.isBlank())
         {
             throw new StatusException(HttpStatus.BAD_REQUEST_400, "Source file name was not supplied");
@@ -422,7 +472,7 @@ public class TransformHandler extends ContextAwareHandler
         {
             final InputStreamResponseListener listener = new InputStreamResponseListener();
             this.directAccessUrlClient.newRequest(directAccessUrl).method(HttpMethod.GET).send(listener);
-            final Response response = listener.get(this.directAccessUrlResponseReadTimeout, TimeUnit.MILLISECONDS);
+            final org.eclipse.jetty.client.Response response = listener.get(this.directAccessUrlResponseReadTimeout, TimeUnit.MILLISECONDS);
 
             try (final InputStream is = listener.getInputStream())
             {
@@ -486,14 +536,15 @@ public class TransformHandler extends ContextAwareHandler
     {
         LOGGER.debug("Preparing source file for {} from multipart data ", sourceFileName);
         final Path sourceFile = this.context.createTempFile("source_", "_" + sourceFileName);
-        try (InputStream is = filePart.getInputStream())
+
+        try (final InputStream is = new ContentSourceInputStream(filePart.getContentSource()))
         {
             Files.copy(is, sourceFile, StandardCopyOption.REPLACE_EXISTING);
         }
         catch (final IOException ioex)
         {
             final long usableSpace = sourceFile.toFile().getUsableSpace();
-            final long requiredSpace = filePart.getSize();
+            final long requiredSpace = filePart.getLength();
             if (usableSpace <= requiredSpace)
             {
                 LOGGER.error("Not enough space available to store {} bytes in {}", requiredSpace, sourceFile);
@@ -586,22 +637,9 @@ public class TransformHandler extends ContextAwareHandler
         }
     }
 
-    private Part getPart(final HttpServletRequest request, final String partName, final boolean mandatory)
-            throws IOException, ServletException
+    private String getParameter(final Fields requestFields, final String name, final boolean mandatory)
     {
-        final Part part = request.getPart(partName);
-
-        if (part == null && mandatory)
-        {
-            LOGGER.debug("Rejecting transformation request with missing part {}", partName);
-            throw new StatusException(HttpStatus.BAD_REQUEST_400, partName + " is a required request part");
-        }
-        return part;
-    }
-
-    private String getParameter(final HttpServletRequest request, final String name, final boolean mandatory)
-    {
-        final String parameterValue = request.getParameter(name);
+        final String parameterValue = requestFields.getValue(name);
 
         if ((parameterValue == null || parameterValue.isBlank()) && mandatory)
         {
@@ -654,12 +692,11 @@ public class TransformHandler extends ContextAwareHandler
         }
     }
 
-    private Map<String, String> getTransformationRequestParameters(final HttpServletRequest request)
+    private Map<String, String> getTransformationRequestParameters(final Fields fields)
     {
         final Map<String, String> parameters = new HashMap<>();
-        final Enumeration<String> parameterNames = request.getParameterNames();
-        parameterNames.asIterator().forEachRemaining(name -> {
-            final String parameterValue = request.getParameter(name);
+        fields.getNames().forEach(name -> {
+            final String parameterValue = fields.getValue(name);
 
             if (parameterValue != null && !parameterValue.isBlank())
             {

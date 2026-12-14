@@ -20,6 +20,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jetty.server.CustomRequestLog;
+import org.eclipse.jetty.server.Handler;
 import org.eclipse.jetty.server.HttpConfiguration;
 import org.eclipse.jetty.server.HttpConnectionFactory;
 import org.eclipse.jetty.server.RequestLogWriter;
@@ -28,7 +29,6 @@ import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.server.SslConnectionFactory;
 import org.eclipse.jetty.server.handler.DefaultHandler;
-import org.eclipse.jetty.server.handler.HandlerList;
 import org.eclipse.jetty.util.ssl.SslContextFactory;
 import org.eclipse.jetty.util.thread.ExecutorThreadPool;
 import org.eclipse.jetty.util.thread.ThreadPool;
@@ -183,11 +183,9 @@ public class TransformerApplication
 
         server.addConnector(connector);
 
-        final HandlerList handlerList = this.createEndpoints();
+        final Handler.Sequence handlerList = this.createEndpoints();
 
-        final DefaultHandler defaultHandler = new DefaultHandler();
-        defaultHandler.setServeIcon(false);
-        defaultHandler.setShowContexts(false);
+        final DefaultHandler defaultHandler = new DefaultHandler(false, false);
         handlerList.addHandler(defaultHandler);
         server.setHandler(handlerList);
 
@@ -202,9 +200,9 @@ public class TransformerApplication
         return server;
     }
 
-    protected HandlerList createEndpoints()
+    protected Handler.Sequence createEndpoints()
     {
-        final HandlerList handlerList = new HandlerListWithErrorHandling(this.transformationLog);
+        final Handler.Sequence handlerList = new HandlerListWithErrorHandling(this.transformationLog);
 
         handlerList.addHandler(this.versionHandler);
         handlerList.addHandler(new ConfigHandler(this.registry));

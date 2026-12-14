@@ -41,8 +41,8 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
+import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
-import org.eclipse.jetty.client.api.ContentResponse;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpMethod;
 import org.eclipse.jetty.http.HttpStatus;
@@ -605,9 +605,8 @@ public class DevToolsWebSocketClientImpl extends WebSocketClient implements DevT
     private static String findDevToolsDebuggerWebSocketUrl(final String host, final int port)
     {
         LOGGER.debug("Attempting to determine DevTools debugger web socket URL on host {} and port {}", host, port);
-        try
+        try (final HttpClient httpClient = new HttpClient())
         {
-            final HttpClient httpClient = new HttpClient();
             httpClient.setMaxRedirects(0);
             httpClient.start();
             try

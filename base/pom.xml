@@ -21,7 +21,7 @@
     <parent>
         <groupId>de.acosix.alfresco.transform</groupId>
         <artifactId>de.acosix.alfresco.transform.parent</artifactId>
-        <version>0.4.0-SNAPSHOT</version>
+        <version>0.4.0</version>
     </parent>
 
     <artifactId>de.acosix.alfresco.transform.base</artifactId>
@@ -31,13 +31,13 @@
     <description>Base / Shared Components of Acosix (Alternative) T-Engine Framework for Alfresco</description>
 
     <properties>
-        <dep.servlet-api.version>4.0.1</dep.servlet-api.version>
-        <dep.jetty.version>11.0.26</dep.jetty.version>
-        <dep.slf4j.version>2.0.17</dep.slf4j.version>
-        <dep.logback.version>1.5.25</dep.logback.version>
-        <dep.jackson.version>2.19.4</dep.jackson.version>
-        <dep.owasp.version>1.4.0</dep.owasp.version>
-        <dep.transform-model.version>5.2.5</dep.transform-model.version>
+        <dep.jetty.version>12.1.16</dep.jetty.version>
+        <dep.slf4j.version>2.0.20</dep.slf4j.version>
+        <dep.logback.version>1.6.8</dep.logback.version>
+        <dep.jackson.version>2.23.0</dep.jackson.version>
+        <dep.jackson.annotation.version>2.23</dep.jackson.annotation.version>
+        <dep.owasp.version>1.6.0</dep.owasp.version>
+        <dep.transform-model.version>5.5.0</dep.transform-model.version>
 
         <docker.image.name>alfresco-transform-base</docker.image.name>
     </properties>
@@ -84,7 +84,7 @@
             <dependency>
                 <groupId>com.fasterxml.jackson.core</groupId>
                 <artifactId>jackson-annotations</artifactId>
-                <version>${dep.jackson.version}</version>
+                <version>${dep.jackson.annotation.version}</version>
             </dependency>
 
             <dependency>
@@ -178,7 +178,7 @@
                                     <includes>
                                         <include>org.alfresco:*</include>
                                         <include>org.eclipse.jetty:*</include>
-                                        <include>org.eclipse.jetty.toolchain:*</include>
+                                        <include>org.eclipse.jetty.compression:*</include>
                                         <include>org.slf4j:slf4j-api</include>
                                         <include>org.owasp.encoder:encoder</include>
                                         <include>ch.qos.logback:*</include>

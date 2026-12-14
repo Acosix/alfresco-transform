@@ -30,17 +30,19 @@ import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 
 import org.alfresco.transform.base.model.FileRefResponse;
+import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
-import org.eclipse.jetty.client.api.ContentResponse;
-import org.eclipse.jetty.client.api.Response;
-import org.eclipse.jetty.client.dynamic.HttpClientTransportDynamic;
-import org.eclipse.jetty.client.util.InputStreamResponseListener;
-import org.eclipse.jetty.client.util.MultiPartRequestContent;
-import org.eclipse.jetty.client.util.PathRequestContent;
+import org.eclipse.jetty.client.InputStreamResponseListener;
+import org.eclipse.jetty.client.MultiPartRequestContent;
+import org.eclipse.jetty.client.PathRequestContent;
+import org.eclipse.jetty.client.Response;
+import org.eclipse.jetty.client.transport.HttpClientConnectionFactory;
+import org.eclipse.jetty.client.transport.HttpClientTransportDynamic;
 import org.eclipse.jetty.http.HttpFields;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpMethod;
 import org.eclipse.jetty.http.HttpStatus;
+import org.eclipse.jetty.http.MultiPart;
 import org.eclipse.jetty.io.ClientConnector;
 import org.eclipse.jetty.util.ssl.SslContextFactory;
 import org.eclipse.jetty.util.ssl.SslContextFactory.Client;
@@ -88,7 +90,7 @@ public class RemoteSharedFileAccessorImpl implements SharedFileAccessor
             final Client sslContextFactory = context.getSslContextFactory("sfs.ssl", SslContextFactory.Client::new);
             final ClientConnector clientConnector = new ClientConnector();
             clientConnector.setSslContextFactory(sslContextFactory);
-            this.httpClient = new HttpClient(new HttpClientTransportDynamic(clientConnector));
+            this.httpClient = new HttpClient(new HttpClientTransportDynamic(clientConnector, HttpClientConnectionFactory.HTTP11));
         }
         else
         {
@@ -163,7 +165,7 @@ public class RemoteSharedFileAccessorImpl implements SharedFileAccessor
         {
             final PathRequestContent fileContent = new PathRequestContent(contentType, file);
             final MultiPartRequestContent requestContent = new MultiPartRequestContent();
-            requestContent.addFilePart("file", file.getFileName().toString(), fileContent, HttpFields.EMPTY);
+            requestContent.addPart(new MultiPart.ContentSourcePart("file", file.getFileName().toString(), HttpFields.EMPTY, fileContent));
             requestContent.close();
 
             final ContentResponse response = this.httpClient.newRequest(this.baseUrl).method(HttpMethod.POST).body(requestContent).send();

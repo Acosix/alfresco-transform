@@ -23,23 +23,23 @@ import java.nio.file.Path;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpMethod;
 import org.eclipse.jetty.http.HttpStatus;
+import org.eclipse.jetty.io.content.ContentSinkOutputStream;
+import org.eclipse.jetty.server.Handler;
 import org.eclipse.jetty.server.Request;
-import org.eclipse.jetty.server.handler.AbstractHandler;
+import org.eclipse.jetty.server.Response;
+import org.eclipse.jetty.util.Callback;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import de.acosix.alfresco.transform.base.Context;
 import de.acosix.alfresco.transform.base.SharedFileAccessException;
 import de.acosix.alfresco.transform.base.SharedFileAccessor;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 /**
  *
  * @author Axel Faust
  */
-public class SourceFileAccessHandler extends AbstractHandler
+public class SourceFileAccessHandler extends Handler.Abstract
 {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(SourceFileAccessHandler.class);
@@ -78,20 +78,19 @@ public class SourceFileAccessHandler extends AbstractHandler
      * {@inheritDoc}
      */
     @Override
-    public void handle(final String target, final Request baseRequest, final HttpServletRequest request, final HttpServletResponse response)
-            throws IOException, ServletException
+    public boolean handle(final Request request, final Response response, final Callback callback) throws Exception
     {
-        if (target.startsWith(TARGET_PREFIX))
+        final String path = request.getHttpURI().getCanonicalPath();
+        if (path.startsWith(TARGET_PREFIX))
         {
-            if (baseRequest.getMethod().equals(HttpMethod.GET.name()))
+            if (request.getMethod().equals(HttpMethod.GET.name()))
             {
-                final String reference = target.substring(TARGET_PREFIX.length());
+                final String reference = path.substring(TARGET_PREFIX.length());
                 if (!reference.isBlank())
                 {
                     if (!this.validateAuthorization(request))
                     {
                         response.setStatus(HttpStatus.UNAUTHORIZED_401);
-                        response.flushBuffer();
                     }
                     else
                     {
@@ -101,24 +100,24 @@ public class SourceFileAccessHandler extends AbstractHandler
                 else
                 {
                     response.setStatus(HttpStatus.NOT_FOUND_404);
-                    response.flushBuffer();
                 }
             }
             else
             {
                 response.setStatus(HttpStatus.METHOD_NOT_ALLOWED_405);
-                response.flushBuffer();
             }
-            baseRequest.setHandled(true);
+            callback.succeeded();
+            return true;
         }
+        return false;
     }
 
-    private boolean validateAuthorization(final HttpServletRequest request)
+    private boolean validateAuthorization(final Request request)
     {
         boolean validAuthorization = true;
         final String headerName = this.tokenHeaderName != null && !this.tokenHeaderName.isBlank() ? this.tokenHeaderName
                 : HttpHeader.AUTHORIZATION.asString();
-        final String token = request.getHeader(headerName);
+        final String token = request.getHeaders().get(headerName);
         if (token != null)
         {
             if (this.tokenManager != null)
@@ -139,24 +138,24 @@ public class SourceFileAccessHandler extends AbstractHandler
         return validAuthorization;
     }
 
-    private void lookupAndStreamFile(final HttpServletResponse response, final String reference) throws IOException
+    private void lookupAndStreamFile(final Response response, final String reference) throws IOException
     {
         LOGGER.debug("Processing OnlyOffce transformation source file retrieval for file reference {}", reference);
 
         final Path requestedSourceFile = this.sharedFileAccessor.retrieveAsTemporyFile(reference,
-                contentType -> response.addHeader(HttpHeader.CONTENT_TYPE.asString(), contentType));
+                contentType -> response.getHeaders().add(HttpHeader.CONTENT_TYPE, contentType));
         try
         {
             final long size = Files.size(requestedSourceFile);
-            response.addHeader(HttpHeader.CONTENT_LENGTH.asString(), String.valueOf(size));
+            response.getHeaders().add(HttpHeader.CONTENT_LENGTH, String.valueOf(size));
 
-            try (final OutputStream os = response.getOutputStream())
+            try (final OutputStream os = new ContentSinkOutputStream(response))
             {
                 Files.copy(requestedSourceFile, os);
             }
 
             LOGGER.debug("Completed streaming {} bytes of {} from reference file {}", size,
-                    response.getHeader(HttpHeader.CONTENT_TYPE.asString()), reference);
+                    response.getHeaders().get(HttpHeader.CONTENT_TYPE), reference);
         }
         finally
         {

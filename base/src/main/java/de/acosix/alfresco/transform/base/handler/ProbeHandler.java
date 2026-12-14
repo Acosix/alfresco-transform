@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintWriter;
 import java.net.URL;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,10 +29,14 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpMethod;
 import org.eclipse.jetty.http.HttpStatus;
 import org.eclipse.jetty.http.MimeTypes;
+import org.eclipse.jetty.io.content.ContentSinkOutputStream;
 import org.eclipse.jetty.server.Request;
+import org.eclipse.jetty.server.Response;
+import org.eclipse.jetty.util.Callback;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -43,9 +48,6 @@ import de.acosix.alfresco.transform.base.TransformationException;
 import de.acosix.alfresco.transform.base.TransformationLog;
 import de.acosix.alfresco.transform.base.TransformationLog.MutableEntry;
 import de.acosix.alfresco.transform.base.Transformer;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * @author Axel Faust
@@ -79,19 +81,18 @@ public class ProbeHandler extends ContextAwareHandler
      * {@inheritDoc}
      */
     @Override
-    public void handle(final String target, final Request baseRequest, final HttpServletRequest request, final HttpServletResponse response)
-            throws IOException, ServletException
+    public boolean handle(final Request request, final Response response, final Callback callback) throws Exception
     {
-        final boolean liveProbe = target.equals("/live");
-        if (liveProbe || target.equals("/ready"))
+        final String path = request.getHttpURI().getCanonicalPath();
+        final boolean liveProbe = path.equals("/live");
+        if (liveProbe || path.equals("/ready"))
         {
-            if (baseRequest.getMethod().equals(HttpMethod.GET.name()))
+            if (request.getMethod().equals(HttpMethod.GET.name()))
             {
                 final String propertyPrefix = liveProbe ? "probe.live." : "probe.ready.";
                 final String probeTransformers = this.context.getStringProperty(propertyPrefix + "transformerNames");
 
-                response.addHeader("Content-Type", MimeTypes.Type.TEXT_PLAIN_UTF_8.asString());
-                response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+                response.getHeaders().add(HttpHeader.CONTENT_TYPE, MimeTypes.Type.TEXT_PLAIN_UTF_8.asString());
 
                 if (probeTransformers != null && probeTransformers.matches("^[^,\\s]+(,[^,\\s]+)*$"))
                 {
@@ -102,23 +103,21 @@ public class ProbeHandler extends ContextAwareHandler
                     LOGGER.warn("Failed to run {} probe as no transformers are configured for this type of probe",
                             liveProbe ? LIVE : READY);
                     response.setStatus(HttpStatus.INTERNAL_SERVER_ERROR_500);
-                    try (PrintWriter writer = response.getWriter())
-                    {
-                        writer.write("Failure - No transformers configured for probe.");
-                    }
+                    response.write(true,
+                            ByteBuffer.wrap("Failure - No transformers configured for probe.".getBytes(StandardCharsets.UTF_8)), callback);
                 }
             }
             else
             {
                 response.setStatus(HttpStatus.METHOD_NOT_ALLOWED_405);
-                response.flushBuffer();
             }
-            baseRequest.setHandled(true);
+            callback.succeeded();
+            return true;
         }
+        return false;
     }
 
-    private void runProbes(final HttpServletRequest request, final HttpServletResponse response, final boolean liveProbe,
-            final String probeTransformers) throws IOException
+    private void runProbes(final Request request, final Response response, final boolean liveProbe, final String probeTransformers)
     {
         LOGGER.debug("About to run {} probe with transformers {}", liveProbe ? LIVE : READY, probeTransformers);
         final String[] transformerNames = probeTransformers.split(",");
@@ -135,7 +134,7 @@ public class ProbeHandler extends ContextAwareHandler
         final boolean reportAsOverallSuccess = (liveProbe && allSuccess) || (!liveProbe && oneSuccess);
 
         response.setStatus(reportAsOverallSuccess ? HttpStatus.OK_200 : HttpStatus.INTERNAL_SERVER_ERROR_500);
-        try (PrintWriter writer = response.getWriter())
+        try (final PrintWriter writer = new PrintWriter(new ContentSinkOutputStream(response)))
         {
             boolean first = true;
             for (final String message : messages)
